@@ -110,6 +110,12 @@ gens[3] = {
       Flags.setVar(Space.store, nil, VARS.VAR_LITTLEROOT_TOWN_STATE, 4)
       Flags.setVar(Space.store, nil, VARS.VAR_LITTLEROOT_INTRO_STATE, 7)
     end)
+    -- FireRed and LeafGreen: past the rival's scene on Four Island, so its picture shows the town.
+    pcall(function()
+      local Flags, Space = require("src.core.game3.scripting.flags"), require("src.core.game3.scripting.space")
+      local VARS = Flags.forVersion(require("src.core.GameVersion").get()).VAR_IDS
+      if VARS.VAR_MAP_SCENE_FOUR_ISLAND then Flags.setVar(Space.store, nil, VARS.VAR_MAP_SCENE_FOUR_ISLAND, 1) end
+    end)
   end,
   towns = function(game, home)
     local GameVersion = require("src.core.GameVersion")
