@@ -46,6 +46,9 @@ local function gen2(o, w)
   if w.scene then o.battleScene = w.scene == "on" end
   if w.style then o.battleStyle = w.style:upper() end
   if w.sound then o.sound = w.sound:upper() end
+  -- Gen 2 has eight textbox frames; Gen 3's higher numbers are left alone.
+  local frame = tonumber(w.frame)
+  if frame and frame >= 1 and frame <= 8 then o.frame = math.floor(frame) end
 end
 
 local function gen3(o, w)
@@ -84,7 +87,7 @@ function GameOptions.report()
     return table.concat(parts, " ")
   end
   return "gen1 " .. row(a.textSpeed, a.animations, a.battleStyle)
-    .. " | gen2 " .. row(b.textSpeed, b.battleScene, b.battleStyle, b.sound)
+    .. " | gen2 " .. row(b.textSpeed, b.battleScene, b.battleStyle, b.sound, b.frame)
     .. " | gen3 " .. row(c.textSpeed, c.battleScene, c.battleStyle, c.sound, c.buttonMode, c.frameType)
     .. " | engine " .. row(a.musicVol, a.sfxVol, a.videoMode, a.battleLayout) .. " gen2 " .. row(b.musicVol, b.sfxVol, b.videoMode, b.battleLayout)
 end

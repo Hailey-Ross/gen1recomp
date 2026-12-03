@@ -20,6 +20,54 @@ local function clean(value)
   return (tostring(value or ""):gsub("[\t\r\n]+", " "))
 end
 
+-- An adopted slot brings its mods' data for that playthrough (mod_storage/<version>/<id>, beside the other
+-- install's saves folder), unless this install already has some.
+local function sourceRoot(path, version)
+  return path:gsub("\\", "/"):match("^(.*)/saves/" .. version .. "/[^/]+$")
+end
+
+-- An older slot keeps its playthrough id in its install's options.lua (playthroughIds[version][slot]).
+local function borrowedPlaythroughId(path, version)
+  local SaveData = require("src.core.SaveData")
+  local root, stem = sourceRoot(path, version), path:gsub("\\", "/"):match("([^/]+)%.lua$")
+  local f = root and SaveData.openNative(root .. "/options.lua", "rb")
+  if not f then return nil end
+  local opts = require("src.core.SaveSerializer").decode(f:read("*a"))
+  f:close()
+  local ids = type(opts) == "table" and type(opts.playthroughIds) == "table" and opts.playthroughIds[version]
+  local id = type(ids) == "table" and ids[stem]
+  return type(id) == "string" and id:match("^[%w_-]+$") and id or nil
+end
+
+local function adoptModStorage(path, version, save)
+  local SaveData = require("src.core.SaveData")
+  local id = type(save.meta) == "table" and save.meta.playthroughId
+  local root = sourceRoot(path, version)
+  if type(id) ~= "string" or not id:match("^[%w_-]+$") or not root then return end
+  local rel = "mod_storage/" .. version .. "/" .. id
+  local fs = SaveData.persistenceFs()
+  if not fs or fs.getInfo(rel) then return end
+  local function copy(src, dst)
+    local items = SaveData.listNativeStrict(src)
+    if not items then return end
+    fs.createDirectory(dst)
+    for _, name in ipairs(items) do
+      local st = SaveData.statNative(src .. "/" .. name)
+      if st and st.type == "directory" then
+        copy(src .. "/" .. name, dst .. "/" .. name)
+      elseif st then
+        local f = SaveData.openNative(src .. "/" .. name, "rb")
+        if f then
+          local data = f:read("*a")
+          f:close()
+          fs.write(dst .. "/" .. name, data)
+        end
+      end
+    end
+  end
+  copy(root .. "/" .. rel, rel)
+end
+
 local function readManifests()
   local Json = require("src.link.Json")
   local Manifest = require("src.mods.Manifest")
@@ -189,12 +237,20 @@ function ModsCli.run(command)
       io.stderr:write("that save is for " .. tostring(save.version) .. ", not " .. version .. "\n")
       return 2
     end
+    if not (type(save.meta) == "table" and type(save.meta.playthroughId) == "string") then
+      local ok, id = pcall(borrowedPlaythroughId, path, version)
+      if ok and id then
+        save.meta = type(save.meta) == "table" and save.meta or {}
+        save.meta.playthroughId = id
+      end
+    end
     local slot = SaveData.createSlot(version)
     if not slot or not SaveData.writeSlot(version, slot, save) or not SaveData.readSlotSource(version, slot) then
       if slot then SaveData.deleteSlot(version, slot) end
       io.stderr:write("the save couldn't be written and read back\n")
       return 1
     end
+    pcall(adoptModStorage, path, version, save)
     if not SaveData.setActiveSlot(version, slot) then return 1 end
     print(slot)
     return 0
