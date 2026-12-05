@@ -150,7 +150,23 @@ local function scaleFor(w, h)
   return math.max(1, math.min(2, s))
 end
 
-local function picture(game, generation, file, scale)
+-- Still standing in the town, with nothing on screen over it. A town's middle can be a door (Saffron's Silph Co.):
+-- a warp taken while waiting gives a picture of an inside, and an open text box covers the town.
+local function stillThere(game, generation, town)
+  local ok, here = pcall(function()
+    if generation == 1 then
+      local top = game.stack:top()
+      return top and top.map and (top.map.id == town or top.map.name == town)
+    elseif generation == 2 then
+      local w = game.world
+      return w.map and (w.map.id == town or w.map.name == town) and not w.textbox and not w.choicebox
+    end
+    return true
+  end)
+  return not ok or here
+end
+
+local function picture(game, generation, file, scale, town)
   local Zoom = require("src.render.Zoom")
   Zoom.allowSurvey = true
   -- The name sign has to clear, and the options can put the zoom back while a map loads.
@@ -159,6 +175,7 @@ local function picture(game, generation, file, scale)
     hidePlayer(game, generation)
     coroutine.yield()
   end
+  if not stillThere(game, generation, town) then return false end
   game.capturePath = file
   for _ = 1, 600 do
     if not game.capturePath then
@@ -195,7 +212,7 @@ return function(game)
     local okV, w, h = pcall(gen.visit, game, town)
     if okV and w then
       local file = one and target or (target .. "/" .. town:gsub("^MAP_", "") .. ".png")
-      if picture(game, generation, file, scaleFor(w, h)) then
+      if picture(game, generation, file, scaleFor(w, h), town) then
         made = made + 1
         print("town art: " .. town)
       else
