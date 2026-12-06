@@ -68,6 +68,14 @@ local function adoptModStorage(path, version, save)
   copy(root .. "/" .. rel, rel)
 end
 
+-- A mod nobody switched on or off for this game: upstream's default (not experimental, and it runs on this game),
+-- and off while a mod that came with the engine still needs its import.
+local function defaultOn(m, version, options)
+  local SaveData, ModTargets = require("src.core.SaveData"), require("src.mods.ModTargets")
+  if m.bundled and type(m.required_assets) == "table" and #m.required_assets > 0 then return false end
+  return ModTargets.defaultEnabled(m, version, SaveData.modForced(options, m.id, version) or false)
+end
+
 local function readManifests()
   local Json = require("src.link.Json")
   local Manifest = require("src.mods.Manifest")
@@ -131,7 +139,7 @@ function ModsCli.run(command)
           if m.id ~= new.id and ModTargets.supports(m, v, generation) then
             local saved = SaveData.modEnabled(options, m.id, scope)
             local on = saved
-            if on == nil then on = not (m.experimental or (m.bundled and type(m.required_assets) == "table" and #m.required_assets > 0)) end
+            if on == nil then on = defaultOn(m, v, options) end
             if on and (names(new, m) or names(m, new)) then against = m break end
           end
         end
@@ -284,9 +292,8 @@ function ModsCli.run(command)
   if verb == "list" then
     for _, m in ipairs(readManifests()) do
       local saved = SaveData.modEnabled(options, m.id, scope)
-      -- Same default as the loader: on, unless the mod marks itself experimental or came with the engine and needs an import first.
       local on = saved
-      if on == nil then on = not (m.experimental or (m.bundled and type(m.required_assets) == "table" and #m.required_assets > 0)) end
+      if on == nil then on = defaultOn(m, version, options) end
       print(table.concat({ clean(m.id), clean(m.name), clean(m.version), on and "on" or "off",
         ModTargets.supports(m, version, generation) and "yes" or "no", clean(m.description) }, "\t"))
     end
@@ -334,7 +341,7 @@ function ModsCli.run(command)
     local function isOn(m)
       local saved = SaveData.modEnabled(options, m.id, scope)
       if saved ~= nil then return saved end
-      return not (m.experimental or (m.bundled and type(m.required_assets) == "table" and #m.required_assets > 0))
+      return defaultOn(m, version, options)
     end
     for _, m in ipairs(all) do
       if ModTargets.supports(m, version, generation) then
