@@ -6,8 +6,10 @@ Features intentionally added to the games themselves, beyond what the original c
 * **Gen 2 mod shop stock**, regular shelves and bargain prices
 * **Gen 2 mod phone contacts**, caller scripts and rematch events
 * **Gen 2 mod Fly destinations**, new or moved fly points and Pokemon Center spawns
+* **Gen 3 PNG overrides**, named tilesets, trainer portraits, Pokemon and field sprites
 * **Gen 3 mod map layouts**, repaint metatiles on vanilla maps and give new maps their own grid
 * **Survey zoom** with connected-map rendering and configurable void fill
+* **Void fill fade** blends map borders over 20 ticks in all three generations
 * **UI LAYOUT DYNAMIC** on Gen 1 and Gen 2, docking the START menu and save panel to the window's right edge while the text box stays centered
 * **Perspective tilt mode** for an HD-2D-style overworld
 * **Multiple color modes**, including original, SGB, advanced GBC, monochrome, and classic green
