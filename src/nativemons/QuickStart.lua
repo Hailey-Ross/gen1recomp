@@ -75,9 +75,32 @@ local function gen3(game)
   return game.phase == "boot" and game.boot ~= nil and game.boot.phase == Boot.PHASE.TITLE
 end
 
--- The game's windows, hidden or shown again. Windows only; elsewhere this does nothing.
+-- Elsewhere: SDL's own hide and show, on the window LOVE draws to (a desktop may not let a window open off-screen).
+local function sdlWindow(show)
+  pcall(function()
+    local ffi = require("ffi")
+    pcall(ffi.cdef, [[
+      void *SDL_GL_GetCurrentWindow(void);
+      void SDL_HideWindow(void *window);
+      void SDL_ShowWindow(void *window);
+      void SDL_RaiseWindow(void *window);
+    ]])
+    local sdl = ffi.C
+    if not pcall(function() return sdl.SDL_GL_GetCurrentWindow end) then sdl = ffi.load("SDL2-2.0.so.0") end
+    local window = sdl.SDL_GL_GetCurrentWindow()
+    if window == nil then return end
+    if show then
+      sdl.SDL_ShowWindow(window)
+      sdl.SDL_RaiseWindow(window)
+    else
+      sdl.SDL_HideWindow(window)
+    end
+  end)
+end
+
+-- The game's windows, hidden or shown again.
 local function windows(show)
-  if not (jit and jit.os == "Windows") then return end
+  if not (jit and jit.os == "Windows") then return sdlWindow(show) end
   pcall(function()
     local ffi = require("ffi")
     pcall(ffi.cdef, [[
