@@ -6,7 +6,8 @@ What this fork's `hails-additions` branch changes, for the nativeMons launcher.
 
 ## Launcher removed
 `LICENSE.MD` term 2 makes the project launcher proprietary and says a fork must provide its own.
-This branch removes the listed files, and `src/import/online/*`, which only worked through them.
+This branch removes the listed files, and `src/import/online/*`, which only worked through them. The launcher's newer
+files (`LauncherIntro`, `LauncherPhoenix`, `LauncherScene`, `LauncherTheme`) aren't on that list but are part of it, so they're out too.
 
 **How upstream's code keeps working:** one line in `main.lua` loads `src/nativemons/`, which answers the
 removed `require` names. `conf.lua` has one more line, for runs with no window. All new code is in `src/nativemons/`.

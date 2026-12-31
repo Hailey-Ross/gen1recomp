@@ -2,7 +2,7 @@
 local NoSplash = {}
 NoSplash.__index = NoSplash
 
-function NoSplash.new() return setmetatable({ inputResumed = true }, NoSplash) end
+function NoSplash.splash() return setmetatable({ inputResumed = true }, NoSplash) end
 function NoSplash:blocksInput() return false end
 function NoSplash:update() return true end
 function NoSplash:draw() end

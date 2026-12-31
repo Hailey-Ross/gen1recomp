@@ -184,13 +184,14 @@ function ModsCli.run(command)
   if verb == "games" then
     -- One row per game: version, generation, imported yes/no, accepted ROM SHA-1s.
     local RomImporter = require("src.nativemons.RomImporter")
-    for _, v in ipairs(GameVersion.ORDER) do
+    -- Not the DS games: our importer doesn't prepare them.
+    for _, v in ipairs(GameVersion.ORDER) do if GameVersion.cartShape(v) ~= "nds" then
       local info = GameVersion.info(v)
       local hashes = { info.sha1 }
       for _, revision in ipairs(info.revisions or {}) do hashes[#hashes + 1] = revision.sha1 end
       print(table.concat({ v, tostring(GameVersion.generation(v)),
         RomImporter.isReady(v) and "yes" or "no", table.concat(hashes, ",") }, "\t"))
-    end
+    end end
     return 0
   end
   if not GameVersion.VERSIONS[version] then

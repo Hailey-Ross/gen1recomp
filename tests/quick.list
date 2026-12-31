@@ -793,6 +793,7 @@ tests/engine/title_zone_seams.lua
 tests/engine/tm_gift_explain_bug2583.lua
 tests/engine/tool_mod_hooks.lua
 tests/engine/tool_save_safety.lua
+tests/engine/tap_walk.lua
 tests/engine/touch_controls_gen3_test.lua
 tests/engine/touch_controls_pad_cursor_test.lua
 tests/engine/touch_hotbar_1592.lua
@@ -849,7 +850,6 @@ tests/engine/yellow_oak_back_pikapic.lua
 tests/engine/yellow_partner_species_hook.lua
 tests/engine/yellow_viridian_old_man_bug2122.lua
 tests/engine/zero_damage_miss_ruleset_bug2153.lua
-tests/fixture_data/text.lua
 tests/game3_back_pic_anims_2702_test.lua
 tests/game3_bag_move_item_3069_test.lua
 tests/game3_battle_action_cursor_2766_test.lua
@@ -867,10 +867,8 @@ tests/game3_battle_yesno_frame_test.lua
 tests/game3_boat_subpriority_test.lua
 tests/game3_braille_dig_test.lua
 tests/game3_braille_regi_field_moves_test.lua
-tests/game3_cache.lua
 tests/game3_camera_object_view_test.lua
 tests/game3_carried_actor_ghost_test.lua
-tests/game3_cart_cache.lua
 tests/game3_compat_connections_view_test.lua
 tests/game3_continue_scene_vars_test.lua
 tests/game3_controls_menu_test.lua
@@ -1002,7 +1000,6 @@ tests/modkit/cases/mod_map_outdoor_encounters.lua
 tests/modkit/cases/unified_effects.lua
 tests/modkit/cases/unified_gen1_field_eligibility.lua
 tests/modkit/cases/unified_gen2_battle_scale.lua
-tests/modkit/dataset_view_fixture.lua
 tests/modkit_tests.lua
 tests/online_convert.lua
 tests/parity_D.lua

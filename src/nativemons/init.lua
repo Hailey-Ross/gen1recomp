@@ -13,7 +13,7 @@ end
 
 preload("src.import.RomImporter", "src.nativemons.RomImporter")
 preload("src.mods.LauncherMods", "src.nativemons.ModsShim")
-preload("src.import.LauncherSplash", "src.nativemons.NoSplash")
+preload("src.import.LauncherTheme", "src.nativemons.NoSplash")
 
 -- The launcher keeps the player's data in a folder of its own (NATIVEMONS_DATA_DIR, portable mode in SaveData). Mounted
 -- now, ahead of LOVE's save folder, so what's read through love.filesystem (mods, the ROM cache) is found there from
