@@ -102,7 +102,12 @@ remains separate.
 `:define()` also supplies defaults for `:get()`. Supported rows are
 `toggle`, `choice` with `{label, value}` pairs, `number` with `min/max/step`,
 and `text` with `maxLen`. Values in the profile's `modOptions[mod.id]` are
-shared across games and slots. Relaunch the game to apply changes.
+shared across games and slots.
+
+In the game they are under **OPTIONS > MODS**, except that `text` is typed in the
+launcher. A change there takes effect at once: `:get()` returns the new value and
+`mod.options_changed` fires with `{mod, key, value}`. A change in the launcher
+applies when the game starts.
 
 ## Capability matrix
 
@@ -133,7 +138,7 @@ end
 | `battle` | `snapshot`, `submit` | Same |
 | `mod.save` | Embedded in the save slot | Embedded in the save slot |
 | `mod.storage` | Active adventure and title selection | Active adventure only |
-| [Engine events](#events) | 53 | 53 |
+| [Engine events](#events) | 54 | 54 |
 | [Hooks](#hooks) | 73 | 71 |
 
 `mod.content.strings:override("BACK", "EXIT")` changes controls that use that
@@ -158,22 +163,52 @@ mod.content.items:patch("POTION", { price = 100 })
 
 - A new name changes what the player reads. The ID stays the same.
 - The cartridge has a fixed number of records, so `register` for a new ID and
-  `remove` return `nil` and a reason, except for [new species](#new-species-in-heartgold)
-  in HeartGold. So does a value the cartridge has no place for, such as a move
+  `remove` return `nil` and a reason, except for [new species](#new-species)
+  and, in HeartGold, new moves, items and types. So does a value the cartridge has no place for, such as a move
   effect it doesn't know.
 - `effect` takes the IDs of Gen 1 to 3. Effects that are new since then read as
   `native:4:<number>` or `native:5:<number>` and can be given to other moves.
 - `tmhm` lists moves that a machine teaches. The machines themselves are fixed.
-- `dexEntry` has `kind`, `height` and `weight`, and in HeartGold `text`.
-  HeartGold can change only `kind` and `text`, Black only `height` and `weight`.
+- `dexEntry` has `kind`, `text`, `height` and `weight`. HeartGold can change only
+  `kind` and `text`.
 - Black counts prices in tens. HeartGold also has `tossable` for items.
 - Changes to a species apply to its first form.
 - A save keeps working when such a mod is added or removed. HP, PP and
   experience are brought into the range of the species and moves as they are now.
 
-### New species in HeartGold
+### New types in HeartGold
 
-HeartGold and SoulSilver can take new species.
+```lua
+mod.content.type_chart:register("FAIRY", { name = "FAIRY", index = 18, icon = "mods/my_mod/fairy.png" })
+mod.content.type_chart:register("FAIRY>DRAGON", { multiplier = 20 })
+mod.content.pokemon:patch("CLEFAIRY", { types = { "FAIRY" } })
+```
+
+- `name` is the ID and `index` the next free number of 18 to 31 if left out.
+  Saves have neither. Register the type before its matchups and before a
+  Pokémon or a move has it. A matchup nobody registers is neutral.
+- `icon` is a picture of 32 x 16. Without one the type has the icon of `???`,
+  and none in the Pokédex.
+- `category` is allowed, as on Gen 3, and does nothing. Moves have their own.
+
+### New moves in HeartGold
+
+```lua
+mod.content.moves:register("MOD_KICK", {
+  base = "TACKLE", index = 901, name = "Mod Kick", type = "FIGHTING",
+  power = 70, accuracy = 95, pp = 15,
+})
+```
+
+- `base` is a move of the cartridge. It gives the animation and every field the record
+  leaves out, such as the `effect`. `battle_anims` can give the move its own animation.
+- `index` is the number in saves, 468 to 9999. Pick it once and never change it.
+- Species learn it through `learnset`, `level1Moves` and `eggMoves`.
+- Without the mod a Pokémon loses the move on CONTINUE, as on Gen 1 to 3.
+
+### New species
+
+All four games can take new species.
 
 ```lua
 mod.content.pokemon:register("SPROUT", {
@@ -187,14 +222,36 @@ mod.content.pokemon:register("SPROUT", {
 
 - `base` is a species of the cartridge. It gives the picture, cry, icon and
   follower, and every field the record leaves out.
-- `index` is the number in saves, 552 to 9999. Pick it once and never change it.
+- `index` is the number in saves, 552 to 9999 in HeartGold and 712 to 2047 in Black.
+  Pick it once and never change it.
   `dex` is the number in the Pokédex. A regional form with its base's `dex` shares
   that page and counts once.
 - To evolve into another new species, register both, then `patch` `evolutions`.
 - `abilities`, `friendship` and `eggGroups` take the cartridge's numbers, on its own
-  species too.
+  species too. Black has a third, hidden ability.
+- An Egg has the first stage of its parent's evolutions.
 - The save has them like any other Pokémon. Without the mod they wait in
   `save.orphaned` and go to the Boxes when it is back.
+
+The save editor loads mods as well. There `mod.game` has no world and no player.
+
+### New items in HeartGold
+
+```lua
+mod.content.items:register("MOD_STONE", {
+  base = "SUN_STONE", index = 900, name = "Mod Stone",
+  description = "A stone with a faint glow.", price = 3000,
+})
+```
+
+- `base` is an item of the cartridge. It gives the pocket, the picture and what
+  the item does. It can't be a machine or Mail. The `effect` of an
+  [item effect](#balls-item-effects-and-evolution-methods) replaces its use.
+- `index` is the number in saves, 537 to 9999. Pick it once and never change it.
+- Evolutions with `item` and `balls` take one. It doesn't evolve what its base evolves.
+- Without the mod the items wait in the save's `orphaned.items`, as on Gen 1 to
+  3, and return to the Bag with the mod. A Pokémon caught in one of its Balls
+  is in the base Ball.
 
 ### Trainers and wild encounters
 
@@ -529,6 +586,7 @@ when there is no corresponding object, such as a trainer in a wild battle.
 | --- | --- | --- |
 | `assets.transformed` | `modId, count` when a transform runs | Same |
 | `mods.loaded` | `loader.exports, data` after merge | Same |
+| `mod.options_changed` | `mod, key, value` when the player changes a setting in the game | Same |
 | `screen.pushed`, `screen.popped` | `state`, for mod screens only | Same |
 | `game.ready`, `session.ending` | `game` | Same |
 | `save.created` | `save` on New Game | Same, with a mod data view |
@@ -656,8 +714,8 @@ chain. Registration returns a function that removes the wrapper.
 | `pokemon.sprite` | `path, {species, side, kind, mon, shiny, trueColor, data}` | Return the path of a PNG. Up to 80 × 80 pixels, or two frames side by side | Same, with one frame of any size |
 | `pokemon.icon` | `path, {species, mon, name, data, kind}` | Return the path of a PNG, square or with two frames one above the other. It is drawn at 32 × 32 pixels. `false` draws none | Same |
 | `pokemon.level_visible` | `mon, {where, game}` with `battle.enemy`, `battle.player`, `party` or `summary` | Return `false` to hide the level | Same |
-| `encounter.roll` | `encDef, {mapId, terrain, rng}` | Return `{species, level}` or `nil` | Same |
-| `encounter.species` | `enc, {mapId, terrain, rng}` | Return `{species, level}` | Same |
+| `encounter.roll` | `encDef, {mapId, terrain, rng, kind, table}` | Return `{species, level}` or `nil`. `kind` is `wild`, `contest`, `safari` or `sweet_scent` | Same. `kind` is `wild`, `sweet_scent` or `fishing`, and `table` is `grass`, `darkGrass`, `rustlingGrass`, `water`, `ripplingWater`, `fishing` or `ripplingFishing` |
+| `encounter.species` | `enc, {mapId, terrain, rng, kind, table}` | Return `{species, level}` | Same |
 | `encounter.table` | `dist, {mapId, terrain, preview, opts}` | Return the `species = percent` table that `effectiveEncounters` reports | Same |
 | `encounter.fishing` | `rod, mapId, candidates` | Return `{species, level}` or `nil` | Same. The rod is always `SUPER_ROD` |
 | `trainer.before_battle` | `game, {trainerClass, partyIndex, trainerId, mapId, npcId}, continue` | Return `true` to hold the battle, then call `continue()` or `continue({cancel=true})` once | Same |

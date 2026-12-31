@@ -1,9 +1,11 @@
 local GameVersion = require("src.core.GameVersion")
 local DSSave = require("src.save_convert.ds.DSSave")
 local Adapter = require("src.online.union.DSTradeAdapter")
+local TypeList = require("src.core.game4.TypeList")
 
 local DS = {}
 local games = {}
+local modded
 local STATS = { "hp", "attack", "defense", "speed", "spAtk", "spDef" }
 local GENES = { "hp", "atk", "def", "spe", "spa", "spd" }
 local CONTEST = { "cool", "beauty", "cute", "smart", "tough", "sheen" }
@@ -17,6 +19,33 @@ local function copy(value) return require("src.box.Store").copy(value) end
 function DS.is(generation) return generation ~= nil and generation > 3 end
 
 function DS.reset() games = {} end
+
+-- The save editor opens a cartridge with the player's mods on it, as the game does.
+-- Returns their loader, or nil when none runs on this game.
+function DS.startMods(version)
+  DS.stopMods()
+  games[version] = nil
+  local game = DS.game(version)
+  if not game then return nil end
+  local host = { version = version, cart = game.cart, battle = game.battle, field = game.field,
+    text = game.data and game.data.text, editor = true }
+  require("src.mods.DSHost").start(host, version)
+  if not host.mods then return nil end
+  modded = { host = host, cart = DSSave.setCart(game.cart) }
+  return host.mods
+end
+
+function DS.stopMods()
+  if not modded then return end
+  require("src.mods.DSHost").close(modded.host)
+  TypeList.reset()
+  require("src.core.game4.Species").reset()
+  require("src.core.game4.ItemList").reset()
+  DSSave.setCart(modded.cart)
+  require("src.core.game5.Species").reset()
+  modded = nil
+  DS.reset()
+end
 
 function DS.lastSpecies(version) return GameVersion.generation(version) == 4 and 493 or 649 end
 
@@ -272,6 +301,8 @@ local function heartgoldText(game, bank, id)
   return require("src.core.game4.battle.Data").message(game.cart, bank, id)
 end
 
+function DS.species(generation) return require("src.core.game" .. generation .. ".Species") end
+
 function DS.catalog(version)
   local game = DS.game(version)
   local data = { generation = GameVersion.generation(version), ready = game ~= nil, names = {}, moves = {}, items = {},
@@ -283,11 +314,21 @@ function DS.catalog(version)
     data.names[id] = heartgold and heartgoldText(game, 237, id) or DS.plain(game.data.text:get(70, id))
     data.national.toNational[id], data.national.toSpecies[id] = id, id
   end
-  for id = 1, heartgold and 467 or 559 do
+  data.lastSpecies, data.added = #data.names, {}
+  local Species = DS.species(data.generation)
+  for _, id in ipairs(Species.list(game.cart)) do
+    data.added[#data.added + 1] = id
+    data.names[id] = heartgold and heartgoldText(game, 237, id) or DS.plain(game.data.text:get(70, id))
+    data.national.toNational[id] = heartgold and Species.national(game.cart, id) or Species.national(id)
+  end
+  local function move(id)
     data.moves[id] = heartgold and { name = heartgoldText(game, 750, id), pp = game.cart:member("a/0/1/1", id):byte(7) }
       or { name = game.data:move(id).name, pp = game.data:move(id).pp }
   end
-  for id = 1, heartgold and 536 or 626 do
+  for id = 1, heartgold and 467 or 559 do move(id) end
+  data.lastMove, data.addedMoves = #data.moves, heartgold and require("src.core.game4.MoveList").list() or {}
+  for _, id in ipairs(data.addedMoves) do move(id) end
+  local function item(id)
     local pocket
     if heartgold then
       pocket = Gear.pocket(id)
@@ -299,6 +340,8 @@ function DS.catalog(version)
     local name = pocket and (heartgold and heartgoldText(game, 222, id) or DS.plain(game.data.text:get(54, id)))
     if name and name ~= "" and not name:match("^[%?%-]+$") then data.items[id] = { name = name, pocket = pocket } end
   end
+  for id = 1, heartgold and 536 or 626 do item(id) end
+  for _, id in ipairs(heartgold and require("src.core.game4.ItemList").list() or {}) do item(id) end
   return data
 end
 
@@ -411,6 +454,7 @@ function DS.describe(data, version, rec)
   end
   for _, kind in ipairs(type(d.types) == "table" and d.types or {}) do
     local name = require("src.online.xgen.Identity").canonType(kind, game.generation)
+      or game.generation == 4 and TypeList.added(kind) and TypeList.names[kind]
     if name and not seen[name] then types[#types + 1], seen[name] = name, true end
   end
   d.moves, d.types = table.concat(names, ", "), table.concat(types, " / ")

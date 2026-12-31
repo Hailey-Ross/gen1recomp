@@ -1,3 +1,5 @@
+local ItemList = require("src.core.game4.ItemList")
+local MoveList = require("src.core.game4.MoveList")
 local Actors = require("src.core.game4.Actors")
 local Cart = require("src.import.gen4.Cart")
 local Maps = require("src.core.game4.Maps")
@@ -25,7 +27,7 @@ local function known(mon)
   if type(mon)~="table" or not Species.known(mon.species) or not integer(mon.level,1,100)
       or type(mon.moves)~="table"
       or mon.experience~=nil and type(mon.experience)~="number" then return false end
-  for _,id in ipairs(mon.moves) do if not integer(id,1,467) then return false end end
+  for _,id in ipairs(mon.moves) do if not MoveList.known(id) then return false end end
   return true
 end
 
@@ -112,7 +114,7 @@ end
 local function starter(v,p)
   if not v then return true end
   if v~=152 and v~=155 and v~=158 then return false end
-  if not integer(p.level,5,100) or not integer(p.experience,0,2000000)
+  if not integer(p.level,1,100) or not integer(p.experience,0,2000000)
       or not integer(p.maxHp,1,1000) or not integer(p.hp,0,p.maxHp)
       or type(p.pp)~="table" then return false end
   for _,left in pairs(p.pp) do if not integer(left,0,64) then return false end end
@@ -178,7 +180,7 @@ local fields={
   hallOfFame={default={total=0,teams={}},valid=shape({total=whole(0,9999),
       teams=list(30,shape({mons=list(6,shape({species=Species.known,level=whole(1,100)},
         {form=whole(0,31),pid=natural,otId=whole(0,65535),otSecret=whole(0,65535),nickname=text,ot=text,
-          moves=list(4,whole(1,467))}))},{date=text}))}),
+          moves=list(4,MoveList.stored)}))},{date=text}))}),
     must="must hold a total and up to 30 teams"},
   -- By species, in the order they were first seen. Genders as in Identity.
   seenGenders={default={},valid=bySpecies(list(2,whole(0,1))),must="must list 0 and 1 by species"},
@@ -191,8 +193,8 @@ local fields={
   spinda={valid=whole(0,4294967295),must="must be a personality"},
   caughtForms={default={},valid=bySpecies(list(28,whole(0,31))),must="must list forms by species"},
   -- The items of the Bag in the player's order. See Inventory.list.
-  bagOrder={valid=list(600,whole(1,536)),must="must be a list of items"},
-  registered={default={},valid=list(2,whole(1,536)),must="must be a list of up to 2 items"},
+  bagOrder={valid=list(600,ItemList.stored),must="must be a list of items"},
+  registered={default={},valid=list(2,ItemList.stored),must="must be a list of up to 2 items"},
   coins={default=0,valid=whole(0,50000),must="must be 0 to 50000"},
   -- GAME_STAT_* by number.
   records={default={},valid=keyed(0,148,whole(0,999999999)),must="must be counts by number"},
@@ -418,27 +420,79 @@ local function setAside(main, body)
   end
 end
 
+-- What a Pokémon has of a mod that is off: its moves, and what it holds.
+local function strip(mon,items)
+  MoveList.drop(mon)
+  if type(mon)=="table" and ItemList.lost(mon.item) then
+    items[#items+1]={id=mon.item,count=1,from="item"}
+    mon.item=nil
+    if mon.species==493 then mon.form=nil end -- Arceus, whose form is its plate's
+  end
+end
+
+-- Who takes part in the Bug-Catching Contest or is at the Global Terminal.
+local function away(p,items)
+  local contest,terminal=p.contest,p.globalTerminal
+  if type(contest)=="table" then
+    for _,mon in ipairs(type(contest.held)=="table" and contest.held or {}) do strip(mon,items) end
+    strip(contest.caught,items)
+  end
+  for _,slot in ipairs({"gts","talk"}) do
+    local held=type(terminal)=="table" and terminal[slot]
+    if type(held)=="table" then strip(held.mon,items) end
+  end
+end
+
+-- Items whose mod is off wait in orphaned.items, and those whose mod is back
+-- return to the Bag.
+local function stow(p,items)
+  for i=#items,1,-1 do
+    local row=items[i]
+    if type(row)=="table" and ItemList.added(row.id) and require("src.core.game4.Inventory").add(p,row.id,row.count) then table.remove(items,i) end
+  end
+  for key,count in pairs(p.inventory) do
+    local id=tonumber(key)
+    if ItemList.lost(id) then
+      items[#items+1]={id=id,count=count,from="inventory"}
+      p.inventory[key]=nil
+    end
+  end
+  for _,name in ipairs({"bagOrder","registered"}) do
+    local list=p[name]
+    for i=type(list)=="table" and #list or 0,1,-1 do if ItemList.lost(list[i]) then table.remove(list,i) end end
+  end
+end
+
 -- As on the other games (SaveData.lua), Pokémon whose mod is off wait in
 -- orphaned.mons and go to the Boxes once their species is back.
-local function reclaim(p)
+function Profile.reclaim(p)
   if type(p)~="table" or p.engine~="game4" then return end
+  local items=type(p.orphaned)=="table" and type(p.orphaned.items)=="table" and p.orphaned.items or {}
   local waiting=type(p.orphaned)=="table" and type(p.orphaned.mons)=="table" and p.orphaned.mons or {}
-  local out={}
+  local out,starter={},false
   for _,records in ipairs({p.party or {},p.box or {},type(p.daycare)=="table" and p.daycare.mons or {}}) do
     for i=type(records)=="table" and #records or 0,1,-1 do
       local species=type(records[i])=="table" and records[i].species
       if integer(species,Species.FIRST,Species.MAX) and not Species.known(species) then
         out[#out+1]=table.remove(records,i)
+      else
+        if species and records[i].isStarter then starter=true end
+        strip(records[i],items)
       end
     end
   end
+  if type(p.inventory)=="table" then stow(p,items) end
   for _,mon in ipairs(waiting) do
+    if type(mon)=="table" and Species.known(mon.species) then strip(mon,items) end
     if type(p.box)=="table" and #p.box<540 and known(mon) then
       mon.pcSlot=nil
+      -- Another one was made for a party that was left empty.
+      if starter then mon.isStarter=nil end
       p.box[#p.box+1]=mon
     else out[#out+1]=mon end
   end
-  p.orphaned=#out>0 and {mons=out,items=p.orphaned and p.orphaned.items} or nil
+  away(p,items)
+  p.orphaned=(#out>0 or #items>0) and {mons=out,items=#items>0 and items or nil} or nil
 end
 
 local function settle(world, p)
@@ -456,7 +510,7 @@ function Profile.open(world, rehearse, version)
   local occupied,spare,damaged=peek(main)
   local refused
   if occupied then
-    reclaim(spare)
+    Profile.reclaim(spare)
     local ran=type(spare)=="table" and pcall(settle,world,spare)
     refused=Profile.refusal(world,spare,ver)
     -- Continuing brings the starter's own record up to date, so look again.
@@ -470,7 +524,7 @@ function Profile.open(world, rehearse, version)
       local ok,save,recovered=pcall(SaveData.load,ver)
       if ok and type(save)=="table" then
         save.options=nil
-        reclaim(save)
+        Profile.reclaim(save)
         aside(save)
         settle(world,save)
         Profile.prepare(save)

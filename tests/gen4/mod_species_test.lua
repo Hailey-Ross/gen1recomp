@@ -82,6 +82,7 @@ local mon=Roster.mon(game.cart,{species=901,level=10,pid=2})
 T.eq(mon.name,"Sprout","its name in battle")
 T.eq(#mon.moves,2,"its moves")
 T.eq((require("src.core.game4.Evolution").target(game.cart,{},{species=901,level=17,moves={33}})),902,"it evolves")
+T.eq(game.cart:baby(902).." "..game.cart:baby(1524),"901 1524","an Egg hatches the first stage")
 T.eq(Roster.mon(game.cart,{species=152,level=10,pid=2}).name,Roster.mon(cart,{species=152,level=10,pid=2}).name,"its base stays")
 
 -- ------- forms share the page of their base
@@ -186,5 +187,23 @@ game=session(true)
 q=continue(game)
 T.eq(#q.party.." "..#q.box,"1 3","with it they are in the Boxes")
 T.eq(q.orphaned,nil,"all of them")
+p.starter,p.party,p.box=152,{stored(901)},{}
+p.party[1].isStarter=true
+SaveCheck.prepare(game.cart,p)
+T.eq(SaveData.save(p),true,"a starter of the mod saves")
+close(game)
+
+game=session(false)
+q=continue(game)
+SaveCheck.prepare(game.cart,q)
+T.eq(q.party[1].species.." "..#q.orphaned.mons,"152 1","without the mod the ball's own takes its place")
+T.eq(SaveData.save(q),true,"and is saved")
+close(game)
+
+game=session(true)
+q=continue(game)
+SaveCheck.prepare(game.cart,q)
+T.eq(q.box[1].species,901,"with it the starter is in a Box")
+T.same({SaveCheck.check(game.cart,q)},{true},"and the game still saves")
 close(game)
 T.finish("gen4 mod species")

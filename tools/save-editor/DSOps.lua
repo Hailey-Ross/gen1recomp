@@ -26,6 +26,7 @@ end
 
 local function game(S) return DS.game(S.version) end
 local function gen4(S) return game(S).generation == 4 end
+local function speciesOf(S) return DS.species(game(S).generation) end
 D.gen4, D.game = gen4, game
 
 local function idOf(mon) return mon.species or mon.id end
@@ -45,8 +46,15 @@ end
 local function choices(S)
   local g, data = game(S), S.catalog
   local out = { species = {}, moves = {}, held = { { 0, "Nothing" } }, bag = {}, balls = {} }
-  for id, name in ipairs(data.names) do out.species[id] = { id, ("%03d %s"):format(id, name) } end
-  for id, move in ipairs(data.moves) do out.moves[#out.moves + 1] = { id, move.name } end
+  for id = 1, data.lastSpecies do out.species[id] = { id, ("%03d %s"):format(id, data.names[id]) } end
+  for _, id in ipairs(data.added) do
+    out.species[#out.species + 1] = { id, ("%03d %s"):format(data.national.toNational[id], data.names[id]) }
+  end
+  out.dex = {}
+  local Species = DS.species(g.generation)
+  for _, row in ipairs(out.species) do if Species.page(row[1]) == row[1] then out.dex[#out.dex + 1] = row end end
+  for id = 1, data.lastMove do out.moves[id] = { id, data.moves[id].name } end
+  for _, id in ipairs(data.addedMoves) do out.moves[#out.moves + 1] = { id, data.moves[id].name } end
   for id, item in pairs(data.items) do
     out.bag[#out.bag + 1] = { id, item.name }
     if DS.holdable(S.version, id) and not DS.isMail(g.generation, id) then out.held[#out.held + 1] = { id, item.name } end
@@ -75,6 +83,8 @@ function D.load(S, path, raw, why, verb)
   if raw and raw.version ~= S.version then
     why = "it belongs to another game"
   elseif raw then
+    -- Continue does the same, so a mod that is off or back on is no surprise.
+    if game(S) then require("src.core.game" .. game(S).generation .. ".Profile").reclaim(raw) end
     save, why = DS.open(S.version, raw, "editing")
   end
   S.save, S.loadError, S.allowSave = save or {}, save == nil, save ~= nil
@@ -88,6 +98,8 @@ function D.load(S, path, raw, why, verb)
   end
   local kind = save and "ok" or "error"
   if save then
+    local waiting = save.orphaned and save.orphaned.mons and #save.orphaned.mons or 0
+    if waiting > 0 then S.status, kind = S.status .. ",  " .. waiting .. " Pokémon wait for their mod", "warn" end
     local ok, bad = D.check(S)
     if not ok then S.status, kind = bad, "warn" end
   end
@@ -495,7 +507,7 @@ end
 
 function D.setSpecies(S, id)
   return D.edit(S, "Species set to " .. S.catalog.names[id], function(c, set, g, save)
-    if not whole(id, 1, #S.catalog.names) then return false, "This game has no such Pokémon." end
+    if not S.catalog.names[id] then return false, "This game has no such Pokémon." end
     set.species(g, save, c, id)
   end)
 end
@@ -926,7 +938,8 @@ end
 
 local function everyMon(node, generation, visit)
   if type(node) ~= "table" then return end
-  if whole(node[generation == 4 and "species" or "id"], 1, 649) and whole(node.level, 1, 100) and node.pid
+  local id = node[generation == 4 and "species" or "id"]
+  if (whole(id, 1, 649) or DS.species(generation).stored(id)) and whole(node.level, 1, 100) and node.pid
       and type(node.moves or node.pp) == "table" then return visit(node) end
   for key, child in pairs(node) do
     if key ~= "hallOfFame" and key ~= "recorder" and key ~= "photos" then everyMon(child, generation, visit) end
@@ -1034,13 +1047,13 @@ function D.toggleBadge(S, index)
 end
 
 function D.dexState(S, id)
-  local key = tostring(id)
+  local key = speciesOf(S).key(id)
   return S.save.caught[key] and "caught" or S.save.seen[key] and "seen" or "none"
 end
 
-local function owned(save, id)
+local function owned(S, save, id)
   if save.starter == id then return true end
-  for _, mon in ipairs(save.party) do if not mon.egg and idOf(mon) == id then return true end end
+  for _, mon in ipairs(save.party) do if not mon.egg and speciesOf(S).page(idOf(mon)) == id then return true end end
   return false
 end
 
@@ -1074,7 +1087,7 @@ local function note(S, save, id, state)
     save.caught[key] = true
     return true
   end
-  if owned(save, id) then return nil, "It is in your party, so it stays caught." end
+  if owned(S, save, id) then return nil, "It is in your party, so it stays caught." end
   if state == "none" then forget(save, key) return true end
   save.caught[key] = nil
   if save.caughtForms then save.caughtForms[key] = nil end
@@ -1089,7 +1102,8 @@ end
 
 function D.setAllDex(S, state)
   return D.change(S, state == "none" and "Pokédex cleared" or "Every Pokémon marked as " .. state, function(save)
-    for id = 1, #S.catalog.names do
+    for _, row in ipairs(S.choices.dex) do
+      local id = row[1]
       if state ~= "seen" or not save.caught[tostring(id)] then note(S, save, id, state) end
     end
     return true
@@ -1099,8 +1113,8 @@ end
 function D.dexCounts(S)
   if S._dsDex and S._dsDex.revision == S.revision then return S._dsDex.seen, S._dsDex.caught end
   local seen, caught = 0, 0
-  for id = 1, #S.catalog.names do
-    local state = D.dexState(S, id)
+  for _, row in ipairs(S.choices.dex) do
+    local state = D.dexState(S, row[1])
     if state ~= "none" then seen = seen + 1 end
     if state == "caught" then caught = caught + 1 end
   end

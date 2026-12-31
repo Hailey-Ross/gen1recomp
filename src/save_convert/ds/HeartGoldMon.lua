@@ -65,7 +65,9 @@ function HeartGoldMon.toRaw(cart, player, record, party)
   -- src/scrcmd_mystery_gift.c:215
   raw.oldBall = raw.origin ~= HEARTGOLD and raw.origin ~= HEARTGOLD + 1
     or raw.fateful and not raw.egg and raw.eggLocation == 0 and raw.metLocation >= 3000
+  if raw.item > 536 then return nil, "item", raw.item end
   for i, move in ipairs(mon.moves) do
+    if move.id > 467 then return nil, "moves", move.id end
     raw.moves[i] = move.id
     raw.pp[i] = record.pp and record.pp[move.key] or move.maxPP
     raw.ppUps[i] = record.ppUps and record.ppUps[move.key] or 0
